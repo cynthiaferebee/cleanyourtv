@@ -369,6 +369,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .build(), vpnCallback);
         }
+        setupDos();
     }
 
     /**
@@ -436,6 +437,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateInputsButton();
         sky.update();
         handler.postDelayed(minuteTick, MINUTE_MS);
+        dosFocus();
     }
 
     @Override
@@ -1319,5 +1321,113 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 return getString(R.string.card_state_new);
         }
+    }
+
+    // ---- MS-DOS style menu (dos-theme branch) ------------------------------------------------------
+    private static final int DOS_W = 34;   // inner width of the ASCII box
+    private android.widget.LinearLayout dosMenu;
+    private TextView dosClock;
+    private final Runnable dosTick = new Runnable() {
+        @Override public void run() {
+            if (dosClock != null) dosClock.setText(new java.text.SimpleDateFormat("EEE yyyy-MM-dd  HH:mm",
+                    java.util.Locale.US).format(new java.util.Date()).toUpperCase(java.util.Locale.US));
+            handler.postDelayed(this, 15000);
+        }
+    };
+
+    private static String pad(String s, int w) {
+        StringBuilder b = new StringBuilder(s);
+        while (b.length() < w) b.append(' ');
+        return b.toString();
+    }
+
+    private static String dosLine(String label, boolean sel) {
+        String body = sel ? "[ " + label + " ]" : "  " + label + "  ";
+        return "|  " + pad(body, DOS_W - 4) + "  |";
+    }
+
+    private TextView dosText(String t, int color) {
+        TextView v = new TextView(this);
+        v.setTypeface(getResources().getFont(R.font.px437_ibm_vga));
+        v.setTextSize(26f);
+        v.setTextColor(color);
+        v.setIncludeFontPadding(false);
+        v.setText(t);
+        return v;
+    }
+
+    private void dosLaunch(String pkg) {
+        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+        if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) { Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show(); return; }
+        open(i);
+    }
+
+    private void setupDos() {
+        // Hide the stock UI (kept laid out, so the Inputs popup can still anchor to its pill).
+        for (int k = 0; k < root.getChildCount(); k++) root.getChildAt(k).setVisibility(View.INVISIBLE);
+        grid.setFocusable(false);
+        grid.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        screen.setBackgroundColor(Color.BLACK);
+        int pad = (int) (40 * density);
+        screen.setPadding(pad, pad, pad, pad);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.widget.FrameLayout status = new android.widget.FrameLayout(this);
+        status.addView(dosText("C:\\HOME>", 0xFFE0E0E0));
+        dosClock = dosText("", 0xFFE0E0E0);
+        status.addView(dosClock, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
+        col.addView(status);
+        TextView title = dosText("\n" + "+" + pad("", DOS_W).replace(' ', '-') + "+\n|" + pad("  TVHOME.EXE - MAIN MENU", DOS_W) + "|\n+"
+                + pad("", DOS_W).replace(' ', '-') + "+", 0xFFE0E0E0);
+        col.addView(title);
+        dosMenu = new android.widget.LinearLayout(this);
+        dosMenu.setOrientation(android.widget.LinearLayout.VERTICAL);
+        String[] labels = {"1. NETFLIX", "2. HULU", "3. PRIME VIDEO", "4. YOUTUBE", "5. INPUTS", "6. WI-FI", "7. SETTINGS"};
+        Runnable[] acts = {
+                () -> dosLaunch("com.netflix.ninja"),
+                () -> dosLaunch("com.hulu.livingroomplus"),
+                () -> dosLaunch("com.amazon.amazonvideo.livingroom"),
+                () -> dosLaunch("com.google.android.youtube.tv"),
+                this::showInputs,
+                this::openNetworkPill,
+                () -> open(systemIntent(Settings.ACTION_SETTINGS))};
+        for (int k = 0; k < labels.length; k++) {
+            final String label = labels[k];
+            final Runnable act = acts[k];
+            TextView row = dosText(dosLine(label, false), 0xFFE0E0E0);
+            row.setFocusable(true);
+            row.setOnFocusChangeListener((v, f) -> {
+                ((TextView) v).setText(dosLine(label, f));
+                ((TextView) v).setTextColor(f ? 0xFFFFFFFF : 0xFFE0E0E0);
+            });
+            row.setOnClickListener(v -> act.run());
+            dosMenu.addView(row);
+        }
+        col.addView(dosMenu);
+        col.addView(dosText("+" + pad("", DOS_W).replace(' ', '-') + "+\n\nUSE ARROWS OR 1-7, OK TO RUN.", 0xFFE0E0E0));
+        screen.addView(col);
+        root.addView(screen, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        handler.post(dosTick);
+    }
+
+    private void dosFocus() {
+        if (dosMenu == null) return;
+        Runnable r = () -> { if (dosMenu.findFocus() == null) dosMenu.getChildAt(0).requestFocus(); };
+        root.post(r);
+        root.postDelayed(r, 400);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, android.view.KeyEvent event) {
+        if (dosMenu != null && keyCode >= android.view.KeyEvent.KEYCODE_1 && keyCode <= android.view.KeyEvent.KEYCODE_7) {
+            View row = dosMenu.getChildAt(keyCode - android.view.KeyEvent.KEYCODE_1);
+            row.requestFocus();
+            row.performClick();
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 }
