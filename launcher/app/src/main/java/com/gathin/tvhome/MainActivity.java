@@ -1044,6 +1044,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
             return;
         }
+        if (dos != null) {   // DOS theme: same rows and actions, drawn as a text box instead of the popup
+            openPopup = null;
+            List<String> names = new ArrayList<>();
+            List<Runnable> acts = new ArrayList<>();
+            for (int k = 0; k < rows.getChildCount(); k++) {
+                final View c = rows.getChildAt(k);
+                TextView tt = c.findViewById(R.id.title);
+                if (tt == null) continue;   // separator
+                String n = tt.getText().toString().toUpperCase(Locale.ROOT);
+                TextView st = c.findViewById(R.id.status);
+                if (st != null && st.getVisibility() == View.VISIBLE && st.getText().length() > 0)
+                    n += " (" + st.getText().toString().toUpperCase(Locale.ROOT) + ")";
+                names.add(n);
+                acts.add(c::performClick);
+            }
+            dos.showInputs(names, acts);
+            return;
+        }
 
         // Fit the widest row: TVs that report a status on every port (Sony) would otherwise squeeze the names out.
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
@@ -1339,6 +1357,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         open(i);
     }
 
+    /** Always a fresh Settings task on the Wi-Fi/Network page, even when Settings is already open. */
+    private void dosWifi() {
+        Intent i = systemIntent(Settings.ACTION_WIFI_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        open(i);
+    }
+
     private void setupDos() {
         // Hide the stock UI (kept laid out, so the Inputs popup can still anchor to its pill).
         for (int k = 0; k < root.getChildCount(); k++) root.getChildAt(k).setVisibility(View.INVISIBLE);
@@ -1350,7 +1375,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 () -> dosLaunch("com.amazon.amazonvideo.livingroom"),
                 () -> dosLaunch("com.google.android.youtube.tv"),
                 this::showInputs,
-                this::openNetworkPill,
+                this::dosWifi,
                 () -> open(systemIntent(Settings.ACTION_SETTINGS))};
         dos = new DosScreen(this, getResources().getFont(R.font.px437_ibm_vga), acts);
         root.addView(dos, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

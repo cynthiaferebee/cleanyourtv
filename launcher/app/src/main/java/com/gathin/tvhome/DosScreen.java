@@ -24,6 +24,35 @@ public class DosScreen extends View {
     private final List<String> art = new ArrayList<>();
     private final Runnable[] actions;
     private int sel = 0;
+    private List<String> inNames;   // non-null while the INPUTS box is open
+    private List<Runnable> inActs;
+    private int inSel = 0;
+
+    public void showInputs(List<String> names, List<Runnable> acts) {
+        inNames = names; inActs = acts; inSel = 0; requestFocus(); invalidate();
+    }
+
+    private void closeInputs() { inNames = null; inActs = null; invalidate(); }
+
+    private void drawInputs(Canvas cv) {
+        float MF = 32, L = 40, mx = 290, my = 275;
+        int inner = 42;
+        Paint bg = new Paint(); bg.setColor(Color.BLACK);
+        int rowsN = inNames.size();
+        cv.drawRect(mx - 20, my - 20, mx + (inner + 2) * 16 + 20, my + (rowsN + 4.5f) * L + 70, bg);
+        String bar = "+" + rep('-', inner) + "+";
+        t(cv, mx, my, "+-- INPUTS " + rep('-', inner - 10) + "+", MF, WHITE);
+        t(cv, mx, my + 1.1f * L, ljust("|", inner + 1) + "|", MF, GRAY);
+        for (int i = 0; i < rowsN; i++) {
+            String label = (i + 1) + ". " + inNames.get(i);
+            if (label.length() > inner - 8) label = label.substring(0, inner - 8);
+            String row = i == inSel ? "|   [ " + label + " ]" : "|     " + label;
+            t(cv, mx, my + (2.1f + i) * L, ljust(row, inner + 1) + "|", MF, i == inSel ? WHITE : GRAY);
+        }
+        t(cv, mx, my + (2.1f + rowsN) * L, ljust("|", inner + 1) + "|", MF, GRAY);
+        t(cv, mx, my + (3.1f + rowsN) * L, bar, MF, GRAY);
+        t(cv, mx, my + (4.1f + rowsN) * L + 20, "OK TO SWITCH, BACK TO CLOSE.", MF, GRAY);
+    }
 
     public DosScreen(Context c, Typeface tf, Runnable[] actions) {
         super(c);
@@ -101,7 +130,13 @@ public class DosScreen extends View {
         t(cv, mx, 760, "USE ARROWS OR 1-7, OK TO RUN.", MF, GRAY);
         // ASCII-art TV
         for (int j = 0; j < art.size(); j++) t(cv, 1097, 215 + j * 12, art.get(j), 12, WHITE);
+        if (inNames != null) drawInputs(cv);
         cv.restore();
+    }
+
+    @Override
+    protected void onFocusChanged(boolean f, int d, android.graphics.Rect r) {
+        super.onFocusChanged(f, d, r);
     }
 
     private void run(int i) {
@@ -111,7 +146,35 @@ public class DosScreen extends View {
     }
 
     @Override
+    public boolean onKeyUp(int keyCode, KeyEvent e) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && swallowBackUp) { swallowBackUp = false; return true; }
+        return super.onKeyUp(keyCode, e);
+    }
+    private boolean swallowBackUp;
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent e) {
+        if (inNames != null) {
+            int n = inNames.size();
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_BACK:
+                case KeyEvent.KEYCODE_ESCAPE:
+                    swallowBackUp = true; closeInputs(); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: inSel = (inSel + n - 1) % n; invalidate(); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: inSel = (inSel + 1) % n; invalidate(); return true;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (e.getRepeatCount() == 0) { Runnable r = inActs.get(inSel); closeInputs(); r.run(); }
+                    return true;
+            }
+            if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_9) {
+                int i = keyCode - KeyEvent.KEYCODE_1;
+                if (i < n && e.getRepeatCount() == 0) { Runnable r = inActs.get(i); closeInputs(); r.run(); }
+                return true;
+            }
+            return true;
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 sel = (sel + ITEMS.length - 1) % ITEMS.length; invalidate(); return true;
